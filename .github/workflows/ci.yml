@@ -1,0 +1,53 @@
+name: Adapters
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  hooks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run check
+      - run: npm test
+      - name: Check Trae hook and example
+        run: |
+          node --check adapters/trae-hook/kvba-trae-hook.mjs
+          node -e "JSON.parse(require('fs').readFileSync('adapters/trae-hook/hooks.sample.json','utf8'))"
+  native:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy,rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: adapters/claude-code
+      - run: cargo fmt --all --check
+        working-directory: adapters/claude-code
+      - run: cargo clippy --all-targets --locked -- -D warnings
+        working-directory: adapters/claude-code
+      - run: cargo test --locked
+        working-directory: adapters/claude-code
+      - run: cargo build --locked --bins
+        working-directory: adapters/claude-code
+      - run: node --test tests/adapter-http.cjs

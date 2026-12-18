@@ -1,0 +1,11 @@
+target/
+node_modules/
+.kvba/
+.trae/
+.opencode/skills/
+*.log
+.env
+.env.*
+endpoint.json
+.DS_Store
+Thumbs.db

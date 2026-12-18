@@ -1,0 +1,14 @@
+{
+  "name": "kvba-adapters",
+  "private": true,
+  "scripts": {
+    "check": "tsc --noEmit --strict --skipLibCheck --target es2022 --module esnext --moduleResolution bundler --types node --allowImportingTsExtensions .opencode/plugins/kvba-plugin.ts adapters/opencode-plugin/kvba-plugin.ts",
+    "test": "node --test tests/hooks.cjs",
+    "test:http": "node --test tests/adapter-http.cjs"
+  },
+  "devDependencies": {
+    "@opencode-ai/plugin": "1.19.6",
+    "@types/node": "22.20.8",
+    "typescript": "5.7.3"
+  }
+}

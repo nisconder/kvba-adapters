@@ -1,0 +1,169 @@
+# 安装外部适配器
+
+> 状态：Current ｜ 受众：使用者与维护者 ｜ 权威范围：适配器安装、验证、故障排查与能力边界 ｜ 最近核对：2026-12-18
+
+从 `kvba-adapters` 仓库根目录执行下列命令。给其他项目安装时，按目标目录修改示例中的路径。桌面端自身的 Codex 检测不需要外部脚本，详见桌面仓库的 `docs/adapters.md`。
+
+## 共用机制
+
+KVBA 启动后会在应用数据目录写入 `endpoint.json`。外部适配器读取其中的随机端口和鉴权信息，通过本机回环地址调用 `/kvba/hello` 与 `/kvba/events`。内置的 [Codex 本地接入](#codex) 在进程内写入事件，不需要配置这个端点。
+
+适配器的设计原则是“失败不阻塞 Agent”：网络错误会重试并最终丢弃本次上报。是否接入成功，应以 KVBA 设置面板“运行状态 → 事件链路”的计数增长为准，不能只看 Agent 侧是否报错。
+
+Windows 默认端点文件为：
+
+```text
+%APPDATA%\dev.kvba.app\endpoint.json
+```
+
+适配器支持用 `KVBA_DATA_DIR` 改变自己的查找目录，但 KVBA 主程序目前不读取这个环境变量。只有当它明确指向主程序实际使用的数据目录时才能设置，否则会让两端失联。macOS 的默认查找路径与 Tauri 应用数据目录目前可能不一致，请核对应用数据目录。
+
+## 能力矩阵
+
+三个 Node 入口共用 `adapters/kvba-hook.mjs`。直接指向仓库中的脚本即可。若只复制一个文件，请先导出独立版本，输出路径必须尚不存在。例如运行 `node adapters/kvba-hook.mjs --standalone claude ./kvba-claude-hook.mjs`，另可将 `claude` 换成 `trae` 或 `codex` 并指定对应文件名。
+
+工具结果中明确给出的整数退出码可以作为单条测试命令的证据。Node 钩子读取 `tool_response.exit_code` 或 `exitCode`，opencode 读取 `metadata.exit`、`exitCode` 或 `exit_code`。字段缺失时保留未知，不从输出文字推断失败。具体能否拿到结果取决于宿主和钩子。
+
+| 适配器 | 工具事件 | 回合边界 | 自动形成 `WorkUnit` | 主要限制 |
+|---|---:|---:|---:|---|
+| opencode 插件 | 是 | 是 | 是 | 无统一测试退出状态 |
+| Claude Code Node 钩子 | 是 | 是 | 是 | 启用了命令失败事件，异步上报可能乱序 |
+| Claude Code Rust bridge | 是 | 是 | 是 | 需要编译，样例同样接收命令失败，使用 Stop 收口 |
+| Claude Code JSONL watcher | 是 | 否 | 否 | 暂走旧门控兼容路径 |
+| Trae 钩子 | 是 | 是 | 是 | 工具响应文本不等同可靠退出状态 |
+| Codex 本地接入 | 否 | 是 | 是 | 单仓库摄入，其他主会话可选显示状态和文件夹名 |
+| Codex `notify` | 否 | 是 | 是 | 仅能结合回合结束时 Git 快照，无法提供逐工具证据 |
+
+“自动形成 `WorkUnit`”只表示能够收口回合。多条命令串联、命令截断、缺少退出码或结果无法归属到单条检查时，测试状态保留 `Unknown`。
+
+## opencode
+
+插件正本位于 `adapters/opencode-plugin/kvba-plugin.ts`，本仓库的 `.opencode/plugins/kvba-plugin.ts` 直接导出正本中的插件。CI 会核对两个入口的导出。复制到其他地方时只需插件正本。
+
+全局安装：
+
+```powershell
+New-Item -ItemType Directory -Force "$env:USERPROFILE\.config\opencode\plugins"
+Copy-Item adapters\opencode-plugin\kvba-plugin.ts "$env:USERPROFILE\.config\opencode\plugins\kvba-plugin.ts"
+```
+
+单项目安装：
+
+```powershell
+$target = 'C:\work\your-project\.opencode\plugins'
+New-Item -ItemType Directory -Force -Path $target
+Copy-Item -LiteralPath adapters\opencode-plugin\kvba-plugin.ts -Destination $target -Confirm
+```
+
+重启 opencode 会话后执行一次工具调用，并确认 KVBA 的事件计数增加。插件会串行发送工具事件和 `turn.ended`，避免边界先于最后一个工具结果到达。
+
+## Claude Code
+
+### Node 钩子（推荐）
+
+把 [hooks.sample.json](../adapters/claude-code-hook/hooks.sample.json) 中的 `hooks` 合入以下任一配置：
+
+- 全局：`%USERPROFILE%\.claude\settings.json`。
+- 单项目：`<项目>\.claude\settings.json`。
+
+示例使用 `$CLAUDE_PROJECT_DIR/adapters/claude-code-hook/kvba-claude-hook.mjs`。脚本不在当前项目内时，改为脚本的绝对路径。Claude Code 通过 shell 执行命令，路径包含空格时应保留示例中的引号。
+
+合并配置后请新开会话验证。Node 示例使用 `UserPromptSubmit`、`PostToolUse`、`PostToolUseFailure`、`Stop`、`SubagentStop` 和 `SessionEnd`。各个事件异步上报，工具完成事件可能比回合边界更晚到达。
+
+升级旧配置时，两种桥都要单独合并 [PostToolUseFailure](https://code.claude.com/docs/en/hooks#posttoolusefailure-input)。只有 Bash 或 PowerShell 在错误首行明确给出非零 `Exit code N` 时才上报失败，错误正文不进入这一事件。中断、后台启动、权限拒绝、进程未启动都不据此判为失败。缺少明确的退出码 0 时也不会确认复查通过。
+
+手工验证脚本：
+
+```powershell
+$env:KVBA_HOOK_DEBUG = "1"
+'{"hook_event_name":"Stop","session_id":"manual-test","cwd":"C:\\project"}' |
+  node adapters\claude-code-hook\kvba-claude-hook.mjs
+```
+
+看到 `→ ok` 表示端点可达；`fail/post` 或 `skip/no-endpoint` 时先检查 KVBA 是否运行以及 `endpoint.json` 是否属于当前进程。
+
+### Rust bridge（可选）
+
+```powershell
+Push-Location adapters\claude-code
+cargo build --locked --release
+Pop-Location
+```
+
+构建产物为 `kvba-claude-bridge` 与 `kvba-claude-watcher`。把 [hooks.settings-sample.json](../adapters/claude-code/hooks.settings-sample.json) 中的命令改为 bridge 的绝对路径，再合入 Claude Code 配置。
+
+Rust 样例只订阅 `PostToolUse`、`PostToolUseFailure` 与 `Stop`。用于失败事件的命令和普通工具事件相同，两处路径都要替换。编译使用本仓库中的 [shared/agent.rs](../shared/agent.rs)。同步规则见 [README](../README.md)。
+
+JSONL watcher 只作为兜底。它没有稳定的回合边界，因此不能进入 `WorkUnit` 自动聚合链路。bridge 与 watcher 同开时，服务端会在 5 秒窗口内按内容指纹判重；边缘字段不同仍可能形成两条事件。
+
+## Codex
+
+### 兼容方案 · 仅回合完成通知
+
+启用本地检测时，KVBA 会忽略旧 Codex 适配器经 HTTP 上报的事件，避免重复收口和跨目录入库。已有其他程序使用 `notify` 时，请保留它并使用本地检测。
+
+只需收尾通知、且尚未配置 `notify` 时，可以把以下设置放在 `%USERPROFILE%\.codex\config.toml` 的顶层，换成脚本实际绝对路径。该旧脚本会采集收尾文本或最后一条输入作为摘要，数据范围比本地检测更广。
+
+```toml
+notify = ["node", "C:\\Users\\me\\kvba-adapters\\adapters\\codex-notify\\kvba-codex-hook.mjs"]
+```
+
+重启 Codex 会话后完成一次任务，再确认 KVBA 的事件计数增加。若没有事件，依次检查：
+
+1. `notify` 是否位于 TOML 顶层，而不是某个 `[section]` 下。
+2. `node` 是否在 Codex 进程的 `PATH` 中；GUI 启动时可改用 Node.js 绝对路径。
+3. 脚本路径是否为绝对路径。参数由 Codex 直接传给进程，不经过 shell，不要加入 `~`、`$HOME` 或重定向语法。
+
+手工验证：
+
+```powershell
+$env:KVBA_HOOK_DEBUG = "1"
+node adapters\codex-notify\kvba-codex-hook.mjs '{"type":"agent-turn-complete","thread-id":"t1","turn-id":"1","cwd":"C:\\project","last-assistant-message":"完成修改"}'
+```
+
+[Codex 的 `notify` 配置](https://learn.chatgpt.com/docs/config-file/config-advanced) 当前只发出 `agent-turn-complete`。该脚本仅能在回合完成后触发 Git 快照，无法提供实时活动、逐工具操作、测试退出状态或审批等待。
+
+## Trae
+
+复制示例配置：
+
+```powershell
+$target = 'C:\work\your-project\.trae'
+New-Item -ItemType Directory -Force -Path $target
+if (Test-Path "$target/hooks.json") { throw '请合并现有 hooks.json' }
+Copy-Item -LiteralPath adapters\trae-hook\hooks.sample.json -Destination "$target/hooks.json"
+```
+
+编辑目标项目的 `.trae/hooks.json`，把占位符换成脚本的绝对路径。随后：
+
+1. 在 Trae 的“设置 → Hooks”中确认项目钩子已启用。
+2. 新开一个会话；Trae 只在创建会话时读取钩子配置。
+3. 确认命令路径不含空格。当前 Trae 沙箱对带空格路径的引号处理不稳定；可将脚本放到无空格目录，或在 Windows 使用 8.3 短路径且不要添加内层引号。
+
+查找 Windows 短路径：
+
+```powershell
+(New-Object -ComObject Scripting.FileSystemObject).GetFolder("C:\path with spaces\KVBA").ShortPath
+```
+
+手工验证：
+
+```powershell
+$env:KVBA_HOOK_DEBUG = "1"
+'{"hook_event_name":"Stop","session_id":"manual-test","cwd":"C:\\project"}' |
+  node adapters\trae-hook\kvba-trae-hook.mjs
+```
+
+## 共用故障排查
+
+| 症状 | 检查 | 修复 |
+|---|---|---|
+| 事件计数一直为 0 | `endpoint.json` 是否存在、端口是否属于当前 KVBA 进程 | 重启 KVBA，再重启 Agent 会话 |
+| 手工脚本显示 `skip/no-endpoint` | 适配器读取的数据目录是否正确 | 清除错误的 `KVBA_DATA_DIR`，或指向主程序真实数据目录 |
+| 脚本显示 `fail/post` | KVBA 是否仍在运行、端口是否已随机化 | 重启 KVBA 后重新执行手工验证 |
+| Claude Code 没有新事件 | 配置是否已加载到新会话、脚本路径引号是否正确 | 新开会话；路径含空格时保留引号 |
+| Trae 显示启用但没执行 | 命令路径是否含空格、是否仍在旧会话 | 使用无空格/短路径并新开会话 |
+| Codex 始终显示等待 | 工作目录是否完全匹配，KVBA 能否访问同一份本机会话目录 | 在设置中连接实际仓库根目录，核对 `CODEX_HOME` |
+| Codex 的旧版通知脚本无事件 | `notify` 是否处于 TOML 顶层、Node.js 是否可见 | 保留其他程序已有的通知配置，可改用内置检测 |
+
+Windows 运行日志位于 `%LOCALAPPDATA%\dev.kvba.app\logs\KVBA.log`。适配器不向 Agent 显示错误时，以手工验证输出和该日志共同判断。
