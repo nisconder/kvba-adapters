@@ -6,13 +6,15 @@
 
 | 正在用 | 怎么接入 |
 | --- | --- |
-| Codex 桌面端或 CLI | 打开 KVBA「设置 → Codex 本地接入」，连接项目的 Git 根目录即可。只需要回合结束通知时才用 [旧版 notify](docs/installation.md#codex) |
+| Codex 桌面端或 CLI | 打开 KVBA「设置 → Codex 本地接入」，连接项目的 Git 根目录。没有这个入口时，请使用[支持本地接入的桌面版本](https://github.com/InfiniteScope/Keep-Vibe-Brot-Away/tree/26701b5aff30b4b7ddbb5e68d641b9895825659b)。只需要回合结束通知时才用 [旧版 notify](docs/installation.md#codex) |
 | Claude Code | 推荐 [Node 钩子](docs/installation.md#node-钩子推荐)。要捕捉明确的检查失败，记得同时合入成功和失败事件。也有 [Rust 版本](docs/installation.md#rust-bridge可选) |
 | opencode | 只需复制[独立插件](adapters/opencode-plugin/kvba-plugin.ts)，按[安装说明](docs/installation.md#opencode)选择全局或单项目使用 |
 | Trae | 按[兼容钩子说明](docs/installation.md#trae)合并配置，脚本路径请避开空格 |
 | Qoder | [桌面仓库](https://github.com/InfiniteScope/Keep-Vibe-Brot-Away/tree/main/adapters/qoder-hook)保留了 Qoder 的配置和安装工具 |
 
 ## 第一次接入
+
+使用 Codex 内置接入时，按[连接项目的步骤](https://github.com/InfiniteScope/Keep-Vibe-Brot-Away/blob/26701b5aff30b4b7ddbb5e68d641b9895825659b/docs/adapters.md#codex)操作即可。下面三步适用于需要外部脚本的工具。
 
 1. [下载适配器压缩包](https://github.com/nisconder/kvba-adapters/archive/refs/heads/main.zip)，解压到一个以后不会移动的文件夹。Node 钩子需要本机有 Node.js，推荐 22 版。
 2. 按上表打开对应说明。将示例合并到已有设置，换成实际的脚本绝对路径。直接用 Node 入口时，请保留整个 `adapters` 目录，几个脚本会共用其中的 `kvba-hook.mjs`。
