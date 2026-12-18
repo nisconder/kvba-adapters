@@ -1,48 +1,31 @@
-# KVBA Agent 适配器
+# 把编程助手接入 KVBA
 
-为本机 KVBA 桌面端上报 Agent 事件。各入口只访问本机回环地址。开发和测试不需要桌面源码、运行中的桌面程序或真实 Agent 配置。
+想让 [KVBA 桌面端](https://github.com/InfiniteScope/Keep-Vibe-Brot-Away) 知道刚才改了哪些文件、运行了什么检查，或者一轮工作什么时候结束？先启动桌面端，再按你使用的工具选一个入口。
 
-| 入口 | 用途 |
+## 选我的工具
+
+| 正在用 | 怎么接入 |
 | --- | --- |
-| [Claude Code 钩子](adapters/claude-code-hook/hooks.sample.json) | Node 直接运行，包含明确的命令失败事件 |
-| [Claude Code 原生适配器](adapters/claude-code/) | Rust bridge 和只读 JSONL watcher |
-| [opencode 插件](adapters/opencode-plugin/kvba-plugin.ts) | 可直接复制的独立 TypeScript 文件 |
-| [Trae 钩子](adapters/trae-hook/hooks.sample.json) | PostToolUse 与 Stop |
-| [Codex 旧版 notify](adapters/codex-notify/config.sample.toml) | 只提供回合结束通知。实时活动检测在桌面端启用 |
+| Codex 桌面端或 CLI | 打开 KVBA「设置 → Codex 本地接入」，连接项目的 Git 根目录即可。只需要回合结束通知时才用 [旧版 notify](docs/installation.md#codex) |
+| Claude Code | 推荐 [Node 钩子](docs/installation.md#node-钩子推荐)。要捕捉明确的检查失败，记得同时合入成功和失败事件。也有 [Rust 版本](docs/installation.md#rust-bridge可选) |
+| opencode | 只需复制[独立插件](adapters/opencode-plugin/kvba-plugin.ts)，按[安装说明](docs/installation.md#opencode)选择全局或单项目使用 |
+| Trae | 按[兼容钩子说明](docs/installation.md#trae)合并配置，脚本路径请避开空格 |
+| Qoder | [桌面仓库](https://github.com/InfiniteScope/Keep-Vibe-Brot-Away/tree/main/adapters/qoder-hook)保留了 Qoder 的配置和安装工具 |
 
-安装和故障排查见[接入指南](docs/installation.md)。原来直接引用桌面仓库中脚本的配置，应把路径前缀改到本仓库。原有 `adapters/...` 相对结构保持不变。请保留 [共用 Node 文件](adapters/kvba-hook.mjs)，也可使用以下命令导出单文件。
+## 第一次接入
 
-```powershell
-node adapters/kvba-hook.mjs --standalone claude ./kvba-claude-hook.mjs
-```
+1. [下载适配器压缩包](https://github.com/nisconder/kvba-adapters/archive/refs/heads/main.zip)，解压到一个以后不会移动的文件夹。Node 钩子需要本机有 Node.js，推荐 22 版。
+2. 按上表打开对应说明。将示例合并到已有设置，换成实际的脚本绝对路径。直接用 Node 入口时，请保留整个 `adapters` 目录，几个脚本会共用其中的 `kvba-hook.mjs`。
+3. 重启编程助手或新开会话，完成一次操作。回到 KVBA「设置 → 运行状态 → 事件链路」，看接收条数是否增加。使用 Codex 内置检测时，可以直接看桌面圆点中的会话状态。
 
-输出路径必须尚不存在。其他入口可选 `trae` 或 `codex`。
+已经在用旧版脚本？如果配置指向原桌面项目中的 `adapters/...`，将前面的目录换成这次解压的位置。已经单独复制的 opencode 插件可继续使用。
 
-## 开发与验证
+## 为什么没有显示结果
 
-Node 22 和当前稳定版 Rust。Node 运行时钩子只用内置模块。npm 开发依赖仅供类型检查和测试。从本仓库根目录执行以下命令。
+- **事件数没变化**，先确认 KVBA 正在运行，脚本路径仍然有效。更多情况见[故障排查](docs/installation.md#共用故障排查)。
+- **有事件，没有卡片**，等待当前回合结束。没有可核实的新变化时可能不会生成新卡片。
+- **结果显示未知**，说明缺少可归属的退出码。例如 Codex 本地检测只能看到回合活动，无法判断测试是否通过。
 
-```powershell
-npm ci --ignore-scripts
-npm run check
-npm test
-node --check adapters/trae-hook/kvba-trae-hook.mjs
-Get-Content adapters/trae-hook/hooks.sample.json -Raw | ConvertFrom-Json | Out-Null
+外部钩子把事件发送给这台电脑上的 KVBA。不同工具提供的内容可能包括文件名、命令或片段。不要分享 `endpoint.json` 或含凭证的本机配置。
 
-Push-Location adapters/claude-code
-cargo fmt --all --check
-cargo clippy --all-targets --locked -- -D warnings
-cargo test --locked
-cargo build --locked --bins
-Pop-Location
-npm run test:http
-```
-
-回环集成测试启动临时端点并使用虚构目录，核对握手、重试、失败证据和 watcher。测试发布版时使用 `cargo build --locked --bins --release`，随后设 `$env:KVBA_ADAPTER_PROFILE = "release"`。CI 单独检查 Node 钩子及插件，并在 Windows、Ubuntu、macOS 上检查原生适配器和回环集成。
-
-## 与桌面端协作
-
-- [shared/agent.rs](shared/agent.rs) 随仓库提供，源文件由 `Keep-Vibe-Brot-Away` 维护。涉及端点字段或 JSONL 读取时，先改桌面端，再同步这里的副本。
-- [opencode 插件](adapters/opencode-plugin/kvba-plugin.ts) 由本仓库维护。本地 [.opencode 入口](.opencode/plugins/kvba-plugin.ts) 直接导出该插件。桌面仓库的同名入口使用已安装的独立副本。
-- 两仓并排放置时，从桌面仓库执行 `node tests/check-adapters.cjs`，也可传入适配器仓库路径。同步变更时分别提交两边并记录配套版本。
-- 原始日志、端点凭证和本机配置不要放进 Git。
+[完整安装指南](docs/installation.md) · [开发、导出和测试](docs/development.md)

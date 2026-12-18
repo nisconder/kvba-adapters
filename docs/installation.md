@@ -92,7 +92,7 @@ Pop-Location
 
 构建产物为 `kvba-claude-bridge` 与 `kvba-claude-watcher`。把 [hooks.settings-sample.json](../adapters/claude-code/hooks.settings-sample.json) 中的命令改为 bridge 的绝对路径，再合入 Claude Code 配置。
 
-Rust 样例只订阅 `PostToolUse`、`PostToolUseFailure` 与 `Stop`。用于失败事件的命令和普通工具事件相同，两处路径都要替换。编译使用本仓库中的 [shared/agent.rs](../shared/agent.rs)。同步规则见 [README](../README.md)。
+Rust 样例只订阅 `PostToolUse`、`PostToolUseFailure` 与 `Stop`。用于失败事件的命令和普通工具事件相同，两处路径都要替换。编译使用本仓库中的 [shared/agent.rs](../shared/agent.rs)。同步规则见[开发说明](development.md#与桌面端协作)。
 
 JSONL watcher 只作为兜底。它没有稳定的回合边界，因此不能进入 `WorkUnit` 自动聚合链路。bridge 与 watcher 同开时，服务端会在 5 秒窗口内按内容指纹判重；边缘字段不同仍可能形成两条事件。
 
