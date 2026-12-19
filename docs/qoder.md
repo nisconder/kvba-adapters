@@ -4,14 +4,17 @@
 
 把 [hooks.sample.json](../adapters/qoder-hook/hooks.sample.json) 的 `hooks` 合入 Qoder 设置文件，并把命令里的占位路径换成 `kvba-qoder-hook.mjs` 的绝对路径。标准构建读取 `~/.qoder/settings.json`；本机 Qoder CN 构建的设置文件是 `%USERPROFILE%\.qoder-cn\settings.json`（以实际构建加载的为准）。改完必须重启 IDE，Qoder 暂不支持 hooks 热加载。
 
-也可以运行安装脚本，它会自动选择当前构建的设置文件、先备份、只追加缺失的事件：
+也可以运行安装脚本。默认先查找 CN 版设置，再查找标准版。两者同时存在时，可用 `--settings <文件路径>` 明确指定实际使用的文件。先预览，确认路径和新增事件后再安装。
 
 ```powershell
 node adapters\qoder-hook\install-settings.mjs --dry-run   # 先看将改什么
 node adapters\qoder-hook\install-settings.mjs
 ```
 
-脚本不会打印设置内容（文件里有凭据），重复执行不会重复追加。
+脚本只在有新事件要添加时备份并写入，重复执行会跳过已安装的命令。脚本不会打印设置内容或 JSON 报错里的原文。
+
+- 如提示已有旧路径、不同写法或重复命令，请先备份设置，手动核对提示中的事件。只保留一条指向当前脚本的 `node "脚本绝对路径"` 命令，其他工具的命令原样保留。重新执行 `--dry-run` 核对。
+- 如设置文件根节点或 `hooks` 不是对象，或下列六个事件的分组格式异常，安装器会停止，保留原文件。按样例核对事件和组内 `hooks` 数组后再试。`--settings` 缺少路径时，安装器会直接退出。
 
 样例订阅 `UserPromptSubmit`、`PostToolUse`、`PostToolUseFailure`、`Stop`、`SubagentStop` 与 `SessionEnd`。工具名会归一化为门控使用的小写名（`Bash` ≡ `run_in_terminal`）。
 

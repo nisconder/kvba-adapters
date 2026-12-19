@@ -214,3 +214,106 @@ test("Stop identifies independent turns and replayed delivery without relying on
   assert.notEqual(stop([end]), stop([{ ...end, uuid: "other" }]));
   assert.notEqual(stop([]), stop([]));
 });
+
+// Never allow installer tests to look up the real user profile, even when
+// testing a missing --settings argument.
+function installer(t) {
+  const home = fs.mkdtempSync(path.join(dir, "installer-"));
+  const profile = path.join(home, ".qoder-cn");
+  fs.mkdirSync(profile);
+  const file = path.join(profile, "settings.json");
+  t.after(() => {
+    for (const name of fs.readdirSync(profile)) fs.unlinkSync(path.join(profile, name));
+    fs.rmdirSync(profile);
+    fs.rmdirSync(home);
+  });
+  const options = {
+    cwd: home, windowsHide: true, encoding: "utf8",
+    env: { ...process.env, HOME: home, USERPROFILE: home },
+  };
+  assert.equal(execFileSync(process.execPath, ["-p", "require('node:os').homedir()"], options).trim(), home);
+  const script = path.join(path.dirname(hook), "install-settings.mjs");
+  const invoke = (...args) => spawnSync(process.execPath, [script, ...args], options);
+  const contents = () => fs.readFileSync(file, "utf8");
+  const backups = () => fs.readdirSync(profile).filter(name => name.startsWith("settings.json.kvba-backup-"));
+  function rejects(input, pattern, args = ["--settings", file]) {
+    const before = typeof input === "string" ? input : JSON.stringify(input);
+    fs.writeFileSync(file, before);
+    const result = invoke(...args);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, pattern);
+    assert.doesNotMatch(result.stdout + result.stderr, /secret-canary/);
+    assert.equal(contents(), before);
+    assert.deepEqual(backups(), []);
+  }
+  return { file, invoke, contents, backups, rejects };
+}
+
+test("installer rejects a non-object settings root", t => {
+  const { rejects } = installer(t);
+  for (const root of [[], null, 42]) rejects(root, /设置/);
+});
+
+test("installer rejects an array or other invalid hooks container", t => {
+  const { rejects } = installer(t);
+  for (const hooks of [[], null, "secret-canary"]) rejects({ hooks }, /hooks/);
+});
+
+test("installer never replaces a malformed event or appends to a malformed group", t => {
+  const { rejects } = installer(t);
+  for (const Stop of [{ command: "secret-canary" }, null, [{}], [{ hooks: "secret-canary" }], [{ hooks: [null] }]]) {
+    rejects({ hooks: { Stop } }, /Stop/);
+  }
+});
+
+test("installer rejects incomplete arguments before accessing a default profile", t => {
+  const { rejects, file } = installer(t);
+  rejects({}, /--settings/, ["--settings"]);
+  rejects({}, /--settings/, ["--settings", "--dry-run"]);
+  rejects({}, /--settings/, ["--settings", file, "--settings"]);
+  rejects({}, /--settings/, ["--settings="]);
+});
+
+test("installer does not leak snippets from a JSON parse error", t => {
+  const { rejects } = installer(t);
+  rejects("secret-canary", /JSON/);
+});
+
+test("installer flags relocated or duplicate Qoder commands before registering any hooks", t => {
+  const { rejects, file } = installer(t);
+  const current = 'node "' + hook + '"';
+  const old = 'node "C:\\secret-canary old\\adapters\\qoder-hook\\kvba-qoder-hook.mjs"';
+  for (const commands of [[old], ["node '/secret-canary/kvba-qoder-hook.mjs'"], [current, old], [current, current]]) {
+    const entries = commands.map(command => ({ type: "command", command }));
+    const settings = { hooks: { SessionEnd: [{ hooks: entries }] } };
+    rejects(settings, /SessionEnd.*kvba-qoder-hook\.mjs/);
+    rejects(settings, /SessionEnd.*kvba-qoder-hook\.mjs/, ["--dry-run", "--settings", file]);
+  }
+});
+
+test("installer preserves unrelated handlers, backs up once and remains idempotent", t => {
+  const { file, invoke, contents, backups } = installer(t);
+  const other = { hooks: [{ type: "command", command: "node unrelated-kvba-qoder-hook.mjs" }] };
+  const before = JSON.stringify({ key: "secret-canary", hooks: { Stop: [other], Custom: [other] } });
+  fs.writeFileSync(file, before);
+  for (const args of [["--dry-run"], [], []]) {
+    const result = invoke("--settings", file, ...args);
+    assert.equal(result.status, 0, result.stderr);
+    assert.doesNotMatch(result.stdout + result.stderr, /secret-canary/);
+    if (args.length) {
+      assert.equal(contents(), before);
+      assert.deepEqual(backups(), []);
+    }
+  }
+  assert.equal(backups().length, 1);
+  assert.equal(fs.readFileSync(path.join(path.dirname(file), backups()[0]), "utf8"), before);
+  const data = JSON.parse(contents());
+  assert.equal(data.key, "secret-canary");
+  assert.deepEqual(data.hooks.Custom, [other]);
+  assert.deepEqual(data.hooks.Stop[0], other);
+  const sample = require("../adapters/qoder-hook/hooks.sample.json");
+  for (const event of Object.keys(sample.hooks)) {
+    const handlers = data.hooks[event].flatMap(group => group.hooks);
+    assert.equal(handlers.filter(h => h.command === 'node "' + hook + '"').length, 1);
+  }
+});
