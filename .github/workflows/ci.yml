@@ -21,6 +21,10 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run check
       - run: npm test
+      - name: Check Qoder installer and example
+        run: |
+          node --check adapters/qoder-hook/install-settings.mjs
+          node -e "JSON.parse(require('fs').readFileSync('adapters/qoder-hook/hooks.sample.json','utf8'))"
       - name: Check Trae hook and example
         run: |
           node --check adapters/trae-hook/kvba-trae-hook.mjs

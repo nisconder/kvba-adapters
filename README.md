@@ -10,7 +10,7 @@
 | Claude Code | 推荐 [Node 钩子](docs/installation.md#node-钩子推荐)。要捕捉明确的检查失败，记得同时合入成功和失败事件。也有 [Rust 版本](docs/installation.md#rust-bridge可选) |
 | opencode | 只需复制[独立插件](adapters/opencode-plugin/kvba-plugin.ts)，按[安装说明](docs/installation.md#opencode)选择全局或单项目使用 |
 | Trae | 按[兼容钩子说明](docs/installation.md#trae)合并配置，脚本路径请避开空格 |
-| Qoder | [桌面仓库](https://github.com/InfiniteScope/Keep-Vibe-Brot-Away/tree/main/adapters/qoder-hook)保留了 Qoder 的配置和安装工具 |
+| Qoder | 按[安装说明](docs/qoder.md)配置本机钩子，支持标准版和 CN 版 |
 
 ## 第一次接入
 
