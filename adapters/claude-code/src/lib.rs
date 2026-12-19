@@ -9,9 +9,11 @@
 #[macro_use]
 #[path = "../../../shared/agent.rs"]
 mod agent;
+mod reader;
 
-pub use agent::{EndpointInfo as Endpoint, Position};
+pub use agent::EndpointInfo as Endpoint;
 pub mod common;
+pub use reader::Position;
 
 use std::env;
 
