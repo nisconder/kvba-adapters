@@ -6,7 +6,7 @@
 
 | 正在用 | 怎么接入 |
 | --- | --- |
-| Codex 桌面端或 CLI | 打开 KVBA「设置 → Codex 本地接入」，连接项目的 Git 根目录。[本地检测](docs/installation.md#codex)随桌面端提供，无需安装脚本。只需要回合结束通知时，也可选用[旧版 notify](docs/installation.md#旧版-notify) |
+| Codex 桌面端或 CLI | 点 KVBA 圆点里的「连接 Codex」，选择项目的 Git 根目录。[本地检测](docs/installation.md#codex)随桌面端提供，无需安装脚本。只需要回合结束通知时，也可选用[旧版 notify](docs/installation.md#旧版-notify) |
 | Claude Code | 推荐 [Node 钩子](docs/installation.md#node-钩子推荐)。要捕捉明确的检查失败，记得同时合入成功和失败事件。也有 [Rust 版本](docs/installation.md#rust-bridge可选) |
 | opencode | 只需复制[独立插件](adapters/opencode-plugin/kvba-plugin.ts)，按[安装说明](docs/installation.md#opencode)选择全局或单项目使用 |
 | Trae | 按[兼容钩子说明](docs/installation.md#trae)合并配置，脚本路径请避开空格 |
@@ -14,13 +14,15 @@
 
 ## 第一次接入
 
-使用 Codex 内置接入时，按[连接项目的步骤](docs/installation.md#codex)操作即可。解析会话的 [Rust 库](docs/development.md#codex-本地适配器)在这里维护，普通用户只需更新桌面端。下面三步适用于需要外部脚本的工具。
+**使用 Codex** 时，按[连接项目的步骤](docs/installation.md#本地检测)操作。连好后就可以点「接手」，从一次操作查到涉及的模块和设计理由。会话状态要等 Codex 开始工作后才会更新。桌面端内置了本仓库维护的 [Rust 库](docs/development.md#codex-本地适配器)，只需更新桌面端。
+
+**使用外部钩子或插件** 时，按以下三步操作。
 
 1. [下载适配器压缩包](https://github.com/nisconder/kvba-adapters/archive/refs/heads/main.zip)，解压到一个以后不会移动的文件夹。Node 钩子需要本机有 Node.js，推荐 22 版。
 2. 按上表打开对应说明。将示例合并到已有设置，换成实际的脚本绝对路径。直接用 Node 入口时，请保留整个 `adapters` 目录，几个脚本会共用其中的 `kvba-hook.mjs`。
-3. 重启编程助手或新开会话，完成一次操作。回到 KVBA「设置 → 运行状态 → 事件链路」，看接收条数是否增加。使用 Codex 内置检测时，可以直接看桌面圆点中的会话状态。
+3. 重启编程助手或新开会话，完成一次操作。回到 KVBA「设置 → 运行状态 → 事件链路」，看接收条数是否增加。
 
-已经在用旧版脚本？如果配置指向原桌面项目中的 `adapters/...`，将前面的目录换成这次解压的位置。已经单独复制的 opencode 插件可继续使用。
+已经在用旧版脚本？如果配置指向原桌面项目中的 `adapters/...`，将前面的目录换成这次解压的位置。Qoder 用户请[核对每个事件的路径](docs/qoder.md)，避免新旧钩子重复上报。已经单独复制的 opencode 插件可继续使用。
 
 ## 为什么没有显示结果
 

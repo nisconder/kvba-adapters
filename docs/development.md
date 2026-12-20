@@ -50,6 +50,8 @@ cargo test --locked
 Pop-Location
 ```
 
+例如，[桌面提交 21adc05 的来源清单](https://github.com/InfiniteScope/Keep-Vibe-Brot-Away/blob/21adc0555f614031c0aef689d6cd1b97d272d9a8/src-tauri/vendor/kvba-codex-local/source.json)对应[本仓库的 f504dbc](https://github.com/nisconder/kvba-adapters/tree/f504dbca1d5bc5a357aca9dbff14b78ffbab57ae/adapters/codex-local)。核对现有版本时，用清单中的 `revision` 和文件校验值。只更新本仓库不会改变已安装的桌面程序。
+
 桌面端将经过核对的版本和源码固定在 `src-tauri/vendor/kvba-codex-local/`，记录来源提交和文件校验值。更新时，先在适配器仓库提交已通过验证的库，再从并排放置的桌面仓库根目录执行以下命令。同步前核对 `$revision` 确实是准备采用的提交。
 
 ```powershell
