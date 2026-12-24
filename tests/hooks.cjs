@@ -61,7 +61,7 @@ test("Claude, Trae and Codex keep distinct tool, session and diff rules", async 
 
 test("timeout, failed handshake, token exchange and retry stay bounded and loopback-only", async t => {
   const {post} = await runtime;
-  const sent=[];
+  const sent=[], bodies=[];
   t.mock.method(global,"fetch",async (url, opts) => {
     assert.equal(opts.redirect,"error");
     assert.ok(opts.signal instanceof AbortSignal);
@@ -71,10 +71,13 @@ test("timeout, failed handshake, token exchange and retry stay bounded and loopb
       if (sent.length===1) throw new Error("offline");
       return Response.json({token:"issued"});
     }
+    bodies.push(opts.body);
     return new Response("", {status:sent.length>=4?200:503});
   });
   assert.equal(await post({port:"80@example.org"},{}),false);
-  assert.equal(await post(ep,{}),true);
+  let attempt = 0;
+  assert.equal(await post(ep,{toJSON:() => ({id:++attempt})}),true);
+  assert.deepEqual(bodies,Array(3).fill('{"id":1}'));
   assert.equal(await post(ep,{}),true);
   assert.deepEqual(sent,["hello","fallback","fallback","fallback","hello","issued"]);
 });
@@ -88,6 +91,25 @@ test("all hook entry points exit 0 on absent endpoints or malformed input", () =
         env:{...process.env,KVBA_HOOK_DEBUG:"1",KVBA_ENDPOINT:"missing/test-endpoint"}});
       assert.equal(r.status,0);
       assert.match(r.stderr,data ? /skip\/no-endpoint/ : /skip\/bad-json/);
+    }
+  }
+});
+
+test("shared hooks keep event data and unrecognized labels out of debug logs", () => {
+  for (const [agent,dir] of Object.entries({claude:"claude-code-hook",trae:"trae-hook",codex:"codex-notify"})) {
+    const entry = "adapters/"+dir+"/kvba-"+agent+"-hook.mjs";
+    const canary = "private-canary\nsecond-line";
+    for (const valid of [true,false]) {
+      const input = JSON.stringify({type:valid ? "agent-turn-complete" : canary,
+        hook_event_name:valid ? "PostToolUse" : canary, cwd:canary, session_id:canary,
+        "last-assistant-message":canary, tool_name:"Bash", tool_input:{command:canary}, tool_response:canary});
+      const child = spawnSync(process.execPath,[entry,...(agent==="codex" ? [input] : [])],{
+        input, encoding:"utf8", timeout:5000, windowsHide:true,
+        env:{...process.env, KVBA_HOOK_DEBUG:"1", KVBA_ENDPOINT:"missing/test-endpoint"}});
+      assert.equal(child.status,0);
+      assert.equal(child.stdout,"");
+      assert.doesNotMatch(child.stderr,/canary|second-line/);
+      assert.match(child.stderr,valid ? /normalized (tool.completed|turn.ended)/ : /skip\/unrecognized/);
     }
   }
 });
