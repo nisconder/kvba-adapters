@@ -119,9 +119,10 @@ export async function post(ep, payload) {
   }).catch(() => null);
   const hello = await send("hello", ep.helloToken);
   const auth = hello?.ok && await hello.json().catch(() => null);
+  const body = JSON.stringify(payload);
   for (const backoff of [0,150,300]) {
     if (backoff) await delay(backoff);
-    if ((await send("events", auth?.token || ep.eventToken, JSON.stringify(payload)))?.ok) return true;
+    if ((await send("events", auth?.token || ep.eventToken, body))?.ok) return true;
   }
   return false;
 }
@@ -135,14 +136,13 @@ export async function run(agent) {
   if (!raw && agent === "codex") return debug("skip/no-payload");
   try { hook = JSON.parse(raw); } catch { return debug("skip/bad-json"); }
   const ev = normalize(agent, hook);
-  const name = agent === "codex" ? hook?.type : hook?.hook_event_name;
-  if (!ev) return debug(`skip/unrecognized(${agent === "codex" ? "type" : "event"}=${name ?? "?"})`);
-  debug("normalized " + JSON.stringify(ev));
+  if (!ev) return debug("skip/unrecognized");
+  debug("normalized " + ev.eventType);
   const {KVBA_ENDPOINT, APPDATA, HOME} = process.env;
   const endpoint = KVBA_ENDPOINT ?? (APPDATA ? APPDATA + "\\dev.kvba.app\\endpoint.json" : HOME + "/.local/share/dev.kvba.app/endpoint.json");
   try { ep = JSON.parse(readFileSync(endpoint, "utf8")); } catch { /* app not running */ }
   if (!ep) return debug("skip/no-endpoint(KVBA 未运行或 endpoint.json 不对)");
-  debug(name + " → " + (await post(ep, ev) ? "ok" : "fail/post"));
+  debug(ev.eventType + " → " + (await post(ep, ev) ? "ok" : "fail/post"));
 }
 
 // Export a self-contained copy without overwriting a user's installed hook.

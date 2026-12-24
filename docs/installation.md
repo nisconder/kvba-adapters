@@ -166,6 +166,8 @@ $env:KVBA_HOOK_DEBUG = "1"
 
 ## 共用故障排查
 
+Claude Code、Trae 和旧版 Codex 的 Node 钩子启用 `KVBA_HOOK_DEBUG=1` 后，只在标准错误中记录适配器名、归一化事件类型和处理状态。命令、路径、会话标识和工具输出仍按原规则发送给本机 KVBA，不再写入调试日志。
+
 | 症状 | 检查 | 修复 |
 |---|---|---|
 | 事件计数一直为 0 | `endpoint.json` 是否存在、端口是否属于当前 KVBA 进程 | 重启 KVBA，再重启 Agent 会话 |
