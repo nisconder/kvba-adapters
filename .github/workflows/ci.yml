@@ -19,6 +19,7 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci --ignore-scripts
+      - run: npm run lint
       - run: npm run check
       - run: npm test
       - name: Check Qoder installer and example

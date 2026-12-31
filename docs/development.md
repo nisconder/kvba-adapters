@@ -16,6 +16,7 @@ Node 22 和当前稳定版 Rust。Node 运行时钩子只用内置模块。npm �
 
 ```powershell
 npm ci --ignore-scripts
+npm run lint
 npm run check
 npm test
 node --check adapters/qoder-hook/install-settings.mjs
@@ -31,6 +32,8 @@ cargo build --locked --bins
 Pop-Location
 npm run test:http
 ```
+
+`npm run lint` 使用已锁定的 TypeScript 解析器，检查 `adapters/kvba-hook.mjs`、`adapters/*/kvba-*-hook.mjs` 和 opencode 插件正本。运行时的 ESM 导入和转导出只允许 Node 内置模块，各钩子入口还可引用 `../kvba-hook.mjs`。独立插件可使用纯类型导入。动态 `import()` 需要可核对的字面量路径。检查不执行钩子，也不追踪 `require` 或间接加载。新增其他布局的入口时，同步调整检查范围和测试。
 
 回环集成测试启动临时端点并使用虚构目录，核对握手、重试、失败证据和 watcher。测试发布版时使用 `cargo build --locked --bins --release`，随后设 `$env:KVBA_ADAPTER_PROFILE = "release"`。CI 单独检查 Node 钩子及插件，并在 Windows、Ubuntu、macOS 上检查原生适配器和回环集成。
 
