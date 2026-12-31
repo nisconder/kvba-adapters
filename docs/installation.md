@@ -16,7 +16,7 @@ Windows 默认端点文件为：
 %APPDATA%\dev.kvba.app\endpoint.json
 ```
 
-适配器支持用 `KVBA_DATA_DIR` 改变自己的查找目录，但 KVBA 主程序目前不读取这个环境变量。只有当它明确指向主程序实际使用的数据目录时才能设置，否则会让两端失联。macOS 的默认查找路径与 Tauri 应用数据目录目前可能不一致，请核对应用数据目录。
+Claude Code 的 Rust bridge 和 watcher 用 `KVBA_DATA_DIR` 指定端点所在目录。Node 钩子和 opencode 插件用 `KVBA_ENDPOINT` 指定 `endpoint.json` 的完整文件路径。设置前先核对 KVBA 主程序实际使用的数据目录，尤其是在 macOS 上。
 
 ## 能力矩阵
 
